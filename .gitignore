@@ -1,0 +1,7 @@
+# Build output
+docs/
+
+# Python
+.venv/
+__pycache__/
+*.pyc

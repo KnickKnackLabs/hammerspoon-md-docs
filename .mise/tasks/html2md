@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+#MISE description="Convert Hammerspoon HTML docs to markdown"
+#MISE usage="html2md <input.html> [output.md]"
+
+set -euo pipefail
+
+input="${1:-}"
+output="${2:-}"
+
+if [[ -z "$input" ]]; then
+  echo "Usage: mise run html2md <input.html> [output.md]"
+  echo "If output is omitted, writes to stdout"
+  exit 1
+fi
+
+if [[ ! -f "$input" ]]; then
+  echo "Error: File not found: $input"
+  exit 1
+fi
+
+if [[ -n "$output" ]]; then
+  uv run scripts/html_to_md.py < "$input" > "$output"
+  echo "Converted: $input -> $output"
+else
+  uv run scripts/html_to_md.py < "$input"
+fi

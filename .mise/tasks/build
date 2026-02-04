@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+#MISE description="Build markdown docs for a Hammerspoon version"
+#MISE usage="build <version>"
+
+set -euo pipefail
+
+version="${1:-}"
+
+if [[ -z "$version" ]]; then
+  echo "Usage: mise run build <version>"
+  echo "Example: mise run build 1.1.0"
+  exit 1
+fi
+
+REPO_URL="https://github.com/Hammerspoon/hammerspoon.github.io.git"
+CLONE_DIR="/tmp/hammerspoon-docs"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+OUTPUT_DIR="${SCRIPT_DIR}/docs/${version}"
+
+# Clone or update the docs repo
+if [[ -d "$CLONE_DIR" ]]; then
+  echo "Updating existing clone..."
+  git -C "$CLONE_DIR" pull --quiet
+else
+  echo "Cloning hammerspoon.github.io..."
+  git clone --depth 1 "$REPO_URL" "$CLONE_DIR"
+fi
+
+# Verify version exists
+SOURCE_DIR="${CLONE_DIR}/docs/${version}"
+if [[ ! -d "$SOURCE_DIR" ]]; then
+  echo "Error: Version ${version} not found in docs"
+  echo "Available versions:"
+  ls "$CLONE_DIR/docs/" | grep -E '^[0-9]' | tail -10
+  exit 1
+fi
+
+# Create output directory
+mkdir -p "$OUTPUT_DIR"
+
+# Convert each HTML file (except index.html)
+echo "Converting HTML files..."
+count=0
+for html_file in "$SOURCE_DIR"/hs*.html; do
+  if [[ -f "$html_file" ]]; then
+    filename=$(basename "$html_file" .html)
+    output_file="${OUTPUT_DIR}/${filename}.md"
+    uv run "${SCRIPT_DIR}/scripts/html_to_md.py" < "$html_file" > "$output_file"
+    ((count++))
+  fi
+done
+echo "Converted ${count} files"
+
+# Generate index.md from converted files
+echo "Generating index.md..."
+{
+  echo "# Hammerspoon ${version} API Reference"
+  echo ""
+  echo "## Modules"
+  echo ""
+
+  for md_file in "$OUTPUT_DIR"/hs*.md; do
+    if [[ -f "$md_file" ]]; then
+      filename=$(basename "$md_file")
+      # Extract title (first line after # )
+      title=$(head -1 "$md_file" | sed 's/^# //')
+      # Extract description (third line, after blank line)
+      description=$(sed -n '3p' "$md_file")
+      echo "- [${title}](${filename}) - ${description}"
+    fi
+  done
+} > "${OUTPUT_DIR}/index.md"
+
+total=$((count + 1))
+echo "Done! Generated ${total} files in docs/${version}/"
